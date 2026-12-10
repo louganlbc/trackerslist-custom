@@ -1,0 +1,65 @@
+name: Update Unified Trackers
+
+on:
+  schedule:
+    - cron: '0 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Fetch, merge and filter trackers
+        run: |
+          python3 - << 'EOF'
+          import urllib.request
+
+          base = "https://raw.githubusercontent.com/ngosang/trackerslist/master"
+          sources = [
+              "trackers_all.txt",
+              "trackers_all_ws.txt",
+              "trackers_all_i2p.txt",
+              "trackers_all_ip.txt",
+          ]
+          ygg_sources = [
+              "trackers_all_yggdrasil.txt",
+              "trackers_all_yggdrasil_ip.txt",
+          ]
+
+          def fetch_lines(name):
+              url = f"{base}/{name}"
+              with urllib.request.urlopen(url, timeout=30) as resp:
+                  text = resp.read().decode("utf-8", errors="ignore")
+              return [line.strip() for line in text.splitlines() if line.strip()]
+
+          ygg_set = set()
+          for y in ygg_sources:
+              ygg_set.update(fetch_lines(y))
+
+          seen = set()
+          merged = []
+          for src in sources:
+              for line in fetch_lines(src):
+                  if line not in ygg_set and line not in seen:
+                      seen.add(line)
+                      merged.append(line)
+
+          with open("trackers_unificados.txt", "w", encoding="utf-8") as f:
+              f.write("\n".join(merged) + "\n")
+          EOF
+
+      - name: Commit and push if changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add trackers_unificados.txt
+          if ! git diff --staged --quiet; then
+            git commit -m "chore: update unified trackers list"
+            git push
+          fi
